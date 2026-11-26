@@ -122,7 +122,7 @@ impl OXXIV {
                                 text(format!(
                                     "{:02}:{:02}:{:03}",
                                     ronde_duur.as_secs() / 60,
-                                    ronde_duur.as_secs(),
+                                    ronde_duur.as_secs() % 60,
                                     ronde_duur.subsec_millis()
                                 ))
                                 .size(40)
@@ -200,7 +200,7 @@ impl OXXIV {
                                     text(format!(
                                         "{:02}:{:02}:{:03}",
                                         duur.as_secs() / 60,
-                                        duur.as_secs(),
+                                        duur.as_secs() % 60,
                                         duur.subsec_millis()
                                     ))
                                     .size(18)

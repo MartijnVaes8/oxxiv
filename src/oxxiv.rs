@@ -127,7 +127,7 @@ impl<const N: usize> LopersQueue<N> {
             None => None,
             Some(loper) => {
                 self.vastgelegd.rotate_left(1);
-                self.vastgelegd[N - 1] = self.prio.pop_front().or(self.normaal.pop_front());
+                self.vastgelegd[N - 1] = self.prio.pop_front().or_else(|| self.normaal.pop_front());
                 Some(loper)
             }
         }

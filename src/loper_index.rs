@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use std::{collections::HashMap, sync::atomic::{AtomicU16, Ordering}};
 
 use crate::oxxiv::*;
