@@ -1,9 +1,8 @@
 mod runner_index;
 mod schema;
 mod add_runner;
+mod ui;
 
-use dotenvy::dotenv;
-use std::env;
 use std::time::{Duration, Instant};
 
 use crate::add_runner::{NewRunnerData, NewRunnerField};
@@ -66,6 +65,8 @@ enum OXXIVMessage {
     AddRunnerInput(String),
     AddRunnerSubmit,
     Swap(QueueType, usize, bool), // usize = position in the queue, bool determines wheter to swap with the element before or after it
+    GivePriority(usize),
+    RemovePriority(usize),
     Remove(QueueType, usize), // usize = position in the queue
     TimeTick,
     ExpectsNewRunnerData(u32, Option<String>),
@@ -136,21 +137,21 @@ impl OXXIV {
                             text(runner.name())
                         ).push(
                             if pos != 0 { 
-                                button(text("up")).on_press(Swap(QueueType::Fixed, pos, true))
+                                button(ui::utils::bold("↑")).on_press(Swap(QueueType::Fixed, pos, true))
                             } else { 
-                                button(text("up"))
+                                button(ui::utils::bold("↑"))
                             }
                         ).push(
                             if self.queues.fixed().get(pos+1).is_some()
                                 || (self.priority_active && runner.has_priority() && !self.queues.priority().is_empty())
                                 || !self.queues.normal().is_empty()
                             {
-                                button(text("down")).on_press(Swap(QueueType::Fixed, pos, false))
+                                button(ui::utils::bold("↓")).on_press(Swap(QueueType::Fixed, pos, false))
                             } else {
-                                button(text("down"))
+                                button(ui::utils::bold("↓"))
                             }
                         ).push(
-                            button("X").on_press(Remove(QueueType::Fixed, pos))
+                            button(ui::utils::bold("❌")).on_press(Remove(QueueType::Fixed, pos))
                         )
                 } else {
                     runner_row.push(text("[niet opgevuld]").size(32))
@@ -187,9 +188,16 @@ impl OXXIV {
                             container(
                                 row![
                                     text(runner.name()).size(24),
-                                    button(text("up")).on_press(Swap(queue_type.clone(), pos, true)),
-                                    if pos != q.len() -1 { button(text("down")).on_press(Swap(queue_type.clone(), pos, false))} else { button(text("down")) },
-                                    button("X").on_press(Remove(queue_type.clone(), pos)),
+                                    button(text("↑").font(iced::Font{weight: font::Weight::Bold, ..Default::default()})).on_press(Swap(queue_type.clone(), pos, true)),
+                                    if pos != q.len() -1 { button(ui::utils::bold("↓")).on_press(Swap(queue_type.clone(), pos, false))} else { button(ui::utils::bold("↓")) },
+                                    button(ui::utils::bold("❌")).on_press(Remove(queue_type.clone(), pos)),
+                                    if queue_type.clone() == QueueType::Normal && self.priority_active {
+                                        Some(button(ui::utils::bold("←")).on_press(GivePriority(pos)))
+                                    } else if queue_type.clone() == QueueType::Priority {
+                                        Some(button(ui::utils::bold("→")).on_press(RemovePriority(pos)))
+                                    } else {
+                                        None
+                                    }
                                 ]
                             ).padding(4)
                             .style(container::secondary)
@@ -452,6 +460,16 @@ impl OXXIV {
                 Task::none()
             }
 
+            GivePriority(index) => {
+                self.queues.give_priority(index);
+                Task::none()
+            }
+
+            RemovePriority(index) => {
+                self.queues.remove_priority(index);
+                Task::none()
+            }
+
             // Remove a runner from the queue
             Remove(queue_type,position) => {
                 self.queues.remove(queue_type, position);
@@ -472,7 +490,6 @@ impl OXXIV {
             TimeTick
             | Nothing => { Task::none() }
         }
-
     }
 
     fn subscription(&self) -> Subscription<OXXIVMessage> {

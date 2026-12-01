@@ -99,11 +99,28 @@ impl<const N: usize> Queues<N> {
         }
     }
 
+    pub fn swap2(&mut self, queue_type: QueueType, index_1: usize, index_2: usize) {
+        self.get_queue_mut(queue_type.clone()).swap(index_1, index_2);
+    }
+
     // Remove a runner from a queue
     pub fn remove(&mut self, queue_type: QueueType, index: usize) {
         self.get_queue_mut(queue_type.clone()).remove(index);
         if queue_type.clone() == QueueType::Fixed {
             self.shift();
+        }
+    }
+
+    // give someone from the normal queue priority, placing them at the back of the priority queue
+    pub fn give_priority(&mut self, index: usize) {
+        if let Some(runner) = self.normal.remove(index) {
+            self.priority.push_back(runner);
+        }
+    }
+
+    pub fn remove_priority(&mut self, index: usize) {
+        if let Some(runner) = self.priority.remove(index) {
+            self.normal.push_back(runner);
         }
     }
 
