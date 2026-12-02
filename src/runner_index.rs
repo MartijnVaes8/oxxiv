@@ -1,14 +1,19 @@
 use std::{collections::HashMap, sync::atomic::{AtomicU16, Ordering}};
 
-use crate::schema::runner::{RunnerData, RunnerId};
+use crate::schema::runner::{Faculty, Gender, Programme, RunnerData, RunnerId};
 
 static INC_ID: AtomicU16 = AtomicU16::new(0);
+
+pub enum Filter {
+    Gender(Gender),
+    Programme(Programme),
+    Faculty(Faculty),
+}
 
 #[derive(Default, Clone)]
 pub struct RunnerIndex {
     runners: HashMap<RunnerId, RunnerData>
 }
-
 
 impl RunnerIndex {
     pub fn new_incremental(&mut self, data: RunnerData) -> RunnerId {
@@ -37,5 +42,18 @@ impl RunnerIndex {
 
     pub fn get_expect(&self, id: RunnerId) -> &RunnerData {
         self.get(id).expect("Invalid RunnerId")
+    }
+
+    pub fn filter(&self, query: Filter) -> Vec<&RunnerId> {
+        self.runners.iter()
+            .filter(|(_, data)| {
+                match &query {
+                    Filter::Gender(gender) => data.gender == Some(*gender),
+                    Filter::Programme(programme) => data.programme == Some(*programme),
+                    Filter::Faculty(faculty) => data.faculty == Some(faculty.clone()),
+                }
+            })
+            .map(|(id,_)| id)
+            .collect()  
     }
 }

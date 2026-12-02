@@ -2,10 +2,11 @@ use std::time::{Duration, Instant};
 
 use crate::RunnerId;
 
+#[derive(Clone, Copy)]
 pub struct Lap {
-    runner: RunnerId,
-    start: Instant,
-    end: Instant,
+    pub runner: RunnerId,
+    pub start: Instant,
+    pub end: Instant,
 }
 
 impl Lap {

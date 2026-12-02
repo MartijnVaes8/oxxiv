@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 
 use crate::RunnerId;
 use crate::runner_index::RunnerIndex;
+use crate::ALLOW_RUNNERS_TO_QUEUE_MULTIPLE_TIMES;
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum QueueType {
@@ -35,7 +36,9 @@ impl<const N: usize> Queues<N> {
 
     // Add a runner to the correct queue
     pub fn push(&mut self, runner: RunnerId, runner_index: &RunnerIndex, priority_active: bool) {
-        if self.fixed.len() < N {
+        if !ALLOW_RUNNERS_TO_QUEUE_MULTIPLE_TIMES && (self.fixed.contains(&runner) || self.normal.contains(&runner) || self.priority.contains(&runner)) {
+            // Do nothing
+        } else if self.fixed.len() < N {
             self.fixed.push_back(runner);
         } else if runner_index.get_expect(runner).has_priority() && priority_active {
             self.priority.push_back(runner);

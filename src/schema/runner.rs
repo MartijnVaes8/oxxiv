@@ -29,12 +29,12 @@ pub enum Faculty {
     Overige(String),
 }
 
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Programme {
     Wiskunde,
     Fysica,
     Informatica,
-    Other(String),
+    Other,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,7 +45,7 @@ pub enum Gender {
 }
 
 // RunnerData
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, Default, PartialEq, Eq, Clone)]
 pub struct RunnerData {
     pub name: String,
     pub programme: Option<Programme>,

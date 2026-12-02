@@ -1,4 +1,5 @@
 mod runner_index;
+mod lap_index;
 mod schema;
 mod add_runner;
 mod ui;
@@ -6,29 +7,32 @@ mod ui;
 use std::time::{Duration, Instant};
 
 use crate::add_runner::{NewRunnerData, NewRunnerField};
-use crate::runner_index::RunnerIndex;
+use crate::runner_index::{RunnerIndex, Filter::{Gender as QGender, Programme as QProgramme}};
+use crate::lap_index::{Filter::{Runner as QRunner, Runners as QRunners}, LapIndex, LapStats};
 use crate::schema::lap::{CurrentLap, Lap};
 use crate::schema::queues::{Queues, QueueType};
-use crate::schema::runner::{Gender, Faculty, RunnerData, RunnerId};
+use crate::schema::runner::{Gender::{Man, Vrouw, Overige}, Faculty, Programme::{Wiskunde, Fysica, Informatica, Other}, RunnerData, RunnerId};
 
 use iced::Length::Fixed;
 use iced::time::{every, milliseconds};
-use iced::widget::{
-    button, column, container, radio, Row, row, rule, scrollable, space, text, text_input, toggler
-};
+use iced::widget::{button, column, container, radio, Row, row, rule, scrollable, space, text, text_input, toggler};
 use iced::*;
 
+
+// Static Settings
+static ALLOW_RUNNERS_TO_QUEUE_MULTIPLE_TIMES: bool = true;
 static MINIMAL_LAP_TIME: u8 = 1;
 
 // State
 struct OXXIV {
     queues: Queues<4>,
-    ronden: Vec<Lap>,
+    laps: Vec<Lap>,
     runner_index: RunnerIndex,
     current_lap: Option<CurrentLap>,
     priority_active: bool,
     input: String,
     new_runner_data: Option<NewRunnerData>,
+    lap_stats: LapStats,
 }
 
 // Default impl for State
@@ -38,19 +42,20 @@ impl Default for OXXIV {
         // Maar voor te testen is het nuttig om de lopers al te seeden.
 
         let mut runner_index = RunnerIndex::default();
-        runner_index.new_incremental(RunnerData::new("Jan Modaal"));
+        runner_index.new_incremental(RunnerData::new("Jan Modaal", ));
         runner_index.new_incremental(RunnerData::new("Matige Maarten"));
         runner_index.new_incremental(RunnerData::new("Snelle Jelle"));
         runner_index.new_incremental(RunnerData::new("Rappe Raf"));
 
         OXXIV {
             queues: Queues::new(),
-            ronden: Vec::new(),
+            laps: Vec::new(),
             current_lap: None,
             runner_index,
             priority_active: false,
             input: String::new(),
             new_runner_data: None,
+            lap_stats: LapStats::default(),
         }
     }
 }
@@ -96,7 +101,7 @@ impl OXXIV {
                     Element::from(
                         row![
                             column![
-                                text(format!("ronde #{}", self.ronden.len() + 1)),
+                                text(format!("ronde #{}", self.laps.len() + 1)),
                                 text(runner.name()).size(20),
                             ]
                             .spacing(4),
@@ -121,7 +126,7 @@ impl OXXIV {
             .height(Shrink)
             .into();
 
-        let runner_preview = |pos| -> Element<'_, OXXIVMessage> {
+        let fixed_queue_runner = |pos| -> Element<'_, OXXIVMessage> {
             let runner_row: Row<'_, OXXIVMessage> = row![
                 text(format!("{}.", pos + 1))
                     .size(16)
@@ -169,7 +174,7 @@ impl OXXIV {
                 column![
                     text("aankomende lopers").color(palette.primary.weak.text),
                     column(
-                        range.map(|pos| { runner_preview(pos) })
+                        range.map(|pos| { fixed_queue_runner(pos) })
                     )
                 ]
                 .spacing(4)
@@ -217,7 +222,7 @@ impl OXXIV {
                 container(column![
                     text("afgelopen rondes"),
                     scrollable(
-                        column(self.ronden.iter().enumerate().rev().map(|(idx, r)| {
+                        column(self.laps.iter().enumerate().rev().map(|(idx, r)| {
                             let duur = r.duration();
 
                             container(
@@ -252,9 +257,7 @@ impl OXXIV {
                 .padding(16)
                 .height(FillPortion(1)),
                 rule::horizontal(1),
-                container(text("statistieken enzo"))
-                    .padding(16)
-                    .height(FillPortion(1))
+                ui::statistics::statistics(&self.lap_stats)
             ]);
 
         let button_panel: Element<'_, OXXIVMessage> = 
@@ -305,9 +308,9 @@ impl OXXIV {
                     text("Naam"),
                     text_input("Naam", new_runner_data.name.as_deref().unwrap_or("")).on_input(|value| CreateRunnerInput(NewRunnerField::Name(value))),
                     row![
-                        radio("Man", Gender::Man, new_runner_data.gender, |value| CreateRunnerInput(NewRunnerField::Gender(value))),
-                        radio("Vrouw", Gender::Vrouw, new_runner_data.gender, |value| CreateRunnerInput(NewRunnerField::Gender(value))),
-                        radio("Overige", Gender::Overige, new_runner_data.gender, |value| CreateRunnerInput(NewRunnerField::Gender(value))),
+                        radio("Man", Man, new_runner_data.gender, |value| CreateRunnerInput(NewRunnerField::Gender(value))),
+                        radio("Vrouw", Vrouw, new_runner_data.gender, |value| CreateRunnerInput(NewRunnerField::Gender(value))),
+                        radio("Overige", Overige, new_runner_data.gender, |value| CreateRunnerInput(NewRunnerField::Gender(value))),
                     ],
                     button("Loper aanmaken").on_press(CreateRunnerSubmit),
                 ]
@@ -348,7 +351,7 @@ impl OXXIV {
 
             // Next lap
             NextLap => {
-                self.ronden.push(
+                self.laps.push(
                     self.current_lap
                         .take()
                         .expect("kan niet naar volgende ronde gaan; geen ronde is actief")
@@ -358,6 +361,52 @@ impl OXXIV {
                 if let Some(next_runner) = self.queues.pop() {
                     self.current_lap = Some(CurrentLap::new(next_runner));
                 }
+
+                // Stats, The reason this is called here, is to prevent the app of calculating all these things every tick, and only when a lap is finished
+                // TODO maybe this should be somewhere else, also maybe its better to filter on the runner types such as gender and programme
+                // inside the fimter function of the LapIndex Trait, but then runner_index should be passed as an argument with this filter function
+                let male_runners:        Vec<&RunnerId> = self.runner_index.filter(QGender(Man));
+                let female_runners:      Vec<&RunnerId> = self.runner_index.filter(QGender(Vrouw));
+                let wiskunde_runners:    Vec<&RunnerId> = self.runner_index.filter(QProgramme(Wiskunde));
+                let fysica_runners:      Vec<&RunnerId> = self.runner_index.filter(QProgramme(Fysica));
+                let informatica_runners: Vec<&RunnerId> = self.runner_index.filter(QProgramme(Informatica));
+                let other_runners:       Vec<&RunnerId> = self.runner_index.filter(QProgramme(Other));
+
+                let fastest_lap_info = 
+                    |lap: &Lap| (self.runner_index.get_expect(lap.runner()).clone(), lap.duration());
+
+                self.lap_stats.fastest_male = 
+                    self.laps
+                        .filter(QRunners(&male_runners))
+                        .fastest_lap()
+                        .map(fastest_lap_info);
+
+                self.lap_stats.fastest_female = 
+                    self.laps
+                        .filter(QRunners(&female_runners))
+                        .fastest_lap()
+                        .map(fastest_lap_info);
+
+                let most_laps_info = 
+                    |runner| (self.runner_index.get_expect(runner).clone(), self.laps.filter(QRunner(&runner)).len());
+
+                self.lap_stats.most_laps_male = 
+                    self.laps
+                        .filter(QRunners(&male_runners))
+                        .most_laps()
+                        .map(most_laps_info);
+
+                self.lap_stats.most_laps_female = 
+                    self.laps
+                        .filter(QRunners(&female_runners))
+                        .most_laps()
+                        .map(most_laps_info);
+
+                self.lap_stats.lap_count_wiskunde    = self.laps.filter(QRunners(&wiskunde_runners   )).len();
+                self.lap_stats.lap_count_fysica      = self.laps.filter(QRunners(&fysica_runners     )).len();
+                self.lap_stats.lap_count_informatica = self.laps.filter(QRunners(&informatica_runners)).len();
+                self.lap_stats.lap_count_other       = self.laps.filter(QRunners(&other_runners      )).len();
+
                 Task::none()
             }
 
