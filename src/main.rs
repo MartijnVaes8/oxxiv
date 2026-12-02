@@ -9,7 +9,7 @@ use crate::add_runner::{NewRunnerData, NewRunnerField};
 use crate::runner_index::RunnerIndex;
 use crate::schema::lap::{CurrentLap, Lap};
 use crate::schema::queues::{Queues, QueueType};
-use crate::schema::runner::{Gender, ProgrammeFaculty, RunnerData, RunnerId};
+use crate::schema::runner::{Gender, Faculty, RunnerData, RunnerId};
 
 use iced::Length::Fixed;
 use iced::time::{every, milliseconds};
@@ -65,11 +65,11 @@ enum OXXIVMessage {
     AddRunnerInput(String),
     AddRunnerSubmit,
     Swap(QueueType, usize, bool), // usize = position in the queue, bool determines wheter to swap with the element before or after it
-    GivePriority(usize),
-    RemovePriority(usize),
+    GivePriority(usize), // usize = position in the normal queue
+    RemovePriority(usize), // usize = position in the priority queue
     Remove(QueueType, usize), // usize = position in the queue
     TimeTick,
-    ExpectsNewRunnerData(u32, Option<String>),
+    ExpectsNewRunnerData(u32, Option<String>), // u32 = student_id, Option<String> = name
     CreateRunnerInput(NewRunnerField),
     CreateRunnerSubmit,
     Nothing,
@@ -426,19 +426,14 @@ impl OXXIV {
             // Creates a new runner from the data provided with the message calls, pushes the new runner to the queue
             CreateRunnerSubmit => {
 
-                if let Some(new_runner_data) = self.new_runner_data.clone() {
-                    // get programme_faculty
-                    let programme_faculty: Option<ProgrammeFaculty> = 
-                        if let Some(programme) = new_runner_data.programme {
-                            Some(ProgrammeFaculty::Programme(programme))
-                        } else { 
-                            new_runner_data.faculty.map(ProgrammeFaculty::Faculty) 
-                        };
-                        
+                if let Some(new_runner_data) = self.new_runner_data.clone() {    
+                    let faculty: Option<Faculty> = new_runner_data.faculty.or(new_runner_data.programme.is_some().then_some(Faculty::WET));
+                    
                     // creates runner data instance
                     let runner_data: RunnerData = RunnerData {
                         name: new_runner_data.name.unwrap(),
-                        programme_faculty,
+                        programme: new_runner_data.programme,
+                        faculty,
                         gender: new_runner_data.gender,
                     };
 
